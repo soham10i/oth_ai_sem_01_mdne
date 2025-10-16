@@ -9,8 +9,12 @@ from app.database.influxdb_connection import write_api, query_api, bucket, org
 from app.database.mongo_connection import connect
 from fastapi import HTTPException
 
+from sqlalchemy.orm import Session
+from fastapi import Depends
+from app.database.connection import get_db
+
 class SensorDataService:
-    def __init__(self):
+    def __init__(self, db: Session = Depends(get_db)):
         """
         Initialize the SensorDataService with MongoDB and InfluxDB connections.
         """
@@ -21,6 +25,7 @@ class SensorDataService:
             
             self.influx_client = InfluxDBClient(url="http://localhost:8086", token="your_token", org="your_org")
             self.influx_write_api = self.influx_client.write_api()
+            self.db = db
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Error initializing SensorDataService: {str(e)}")
 
@@ -92,39 +97,37 @@ class SensorDataService:
         """
         schedule.clear()
 
-def get_sensors():
-    """
-    Retrieve all sensors from the database.
-    
-    :return: List of sensors
-    """
-    conn = get_connection()
-    try:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT house_id, sensor_id, sensor_type FROM Sensors_Info")
-            sensors = cursor.fetchall()
-        return sensors
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error retrieving sensors: {str(e)}")
-    finally:
-        conn.close()
+    def get_sensors(self):
+        """
+        Retrieve all sensors from the database.
 
-def fetch_all_house_ids():
-    """
-    Retrieve all unique house IDs from the database.
-    
-    :return: List of house IDs
-    """
-    conn = get_connection()
-    try:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT DISTINCT house_id FROM Sensors_Info")
-            house_ids = [row['house_id'] for row in cursor.fetchall()]
-        return house_ids
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error retrieving house IDs: {str(e)}")
-    finally:
-        conn.close()
+        :return: List of sensors
+        """
+        try:
+            with self.db.cursor() as cursor:
+                cursor.execute("SELECT house_id, sensor_id, sensor_type FROM Sensors_Info")
+                sensors = cursor.fetchall()
+            return sensors
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Error retrieving sensors: {str(e)}")
+        finally:
+            self.db.close()
+
+    def fetch_all_house_ids(self):
+        """
+        Retrieve all unique house IDs from the database.
+
+        :return: List of house IDs
+        """
+        try:
+            with self.db.cursor() as cursor:
+                cursor.execute("SELECT DISTINCT house_id FROM Sensors_Info")
+                house_ids = [row['house_id'] for row in cursor.fetchall()]
+            return house_ids
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Error retrieving house IDs: {str(e)}")
+        finally:
+            self.db.close()
 
 def generate_sensor_data(house_id, sensor_id, sensor_type):
     """

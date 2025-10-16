@@ -52,7 +52,7 @@ def check_admin_user(current_user: User):
 @router.post("/add", response_model=HouseResponse, status_code=status.HTTP_201_CREATED)
 def add_house(house: HouseCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     check_user_type(current_user)
-    db_house = create_house(house)
+    db_house = create_house(db, house)
     if not db_house:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="House could not be created")
@@ -61,19 +61,19 @@ def add_house(house: HouseCreate, db: Session = Depends(get_db), current_user: U
 @router.get("/fetchAll", response_model=List[HouseResponse])
 def fetch_all_houses(skip: int = 0, limit: int = 10, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     check_admin_user(current_user)
-    houses = get_houses(skip=skip, limit=limit)
+    houses = get_houses(db, skip=skip, limit=limit)
     return houses
 
 @router.get("/fetch/owner", response_model=List[HouseResponse])
 def fetch_houses_by_owner(owner_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     check_user_type(current_user)
-    houses = get_houses_by_owner(owner_id)
+    houses = get_houses_by_owner(db, owner_id)
     return houses
 
 @router.put("/update", response_model=HouseResponse)
-def update_house_details(house: HouseCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def update_house_details(house_id: int, house: HouseCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     check_admin_user(current_user)
-    db_house = update_house(db, house)
+    db_house = update_house(db, house_id, house)
     if not db_house:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="House not found")
@@ -82,7 +82,7 @@ def update_house_details(house: HouseCreate, db: Session = Depends(get_db), curr
 @router.delete("/delete", response_model=HouseResponse)
 def delete_house_details(house_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     check_admin_user(current_user)
-    db_house = delete_house(db, house_id)
+    db_house = delete_house(db, house_id=house_id)
     if not db_house:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="House not found")
@@ -91,7 +91,7 @@ def delete_house_details(house_id: int, db: Session = Depends(get_db), current_u
 @router.get("/fetch", response_model=HouseResponse)
 def fetch_house(house_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     check_user_type(current_user)
-    db_house = get_house_by_id(db, house_id)
+    db_house = get_house_by_id(db, house_id=house_id)
     if not db_house:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="House not found")

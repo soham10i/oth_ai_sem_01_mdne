@@ -1,20 +1,23 @@
 from app.database.mongo_connection import connect
-from app.database.connection import get_connection
 from datetime import datetime, timedelta
 from typing import List, Optional
-from app.models.bill_info import BillInfo
+from app.models.bill_info import Bill
 import schedule
 import threading
 import time
 
+from sqlalchemy.orm import Session
+from fastapi import Depends
+from app.database.connection import get_db
+
 class BillService:
-    def __init__(self):
+    def __init__(self, db: Session = Depends(get_db)):
         # MongoDB Connection
         self.mongo_client = connect()
         self.sensor_data_collection = self.mongo_client["sensor_data"]
 
         # MySQL Connection
-        self.mysql_conn = get_connection()
+        self.db = db
 
     def calculate_total_consumption(self):
         # Fetch all sensor data from MongoDB
@@ -72,53 +75,34 @@ class BillService:
             )
 
     def insert_bill(self, bill_name, bill_type, total_consumption, amount, house_id, due_date):
-        sql = """
-        INSERT INTO Bill_Info (bill_name, bill_type, total_consumption, amount, house_id, user_id, due_date)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
-        """
-        user_id = self.get_user_id(house_id)  # Assume function exists to get user_id for house_id
-        conn = self.mysql_conn
-        try:
-            with conn.cursor() as cursor:
-                cursor.execute(sql, (bill_name, bill_type, total_consumption, amount, house_id, user_id, due_date))
-            conn.commit()
-        finally:
-            conn.close()
+        user_id = self.get_user_id(house_id)
+        new_bill = Bill(
+            bill_name=bill_name,
+            bill_type=bill_type,
+            total_consumption=total_consumption,
+            amount=amount,
+            house_id=house_id,
+            user_id=user_id,
+            due_date=due_date
+        )
+        self.db.add(new_bill)
+        self.db.commit()
 
     def get_user_id(self, house_id):
-        sql = "SELECT owner_id FROM Houses WHERE house_id = %s"
-        conn = self.mysql_conn
-        try:
-            with conn.cursor() as cursor:
-                cursor.execute(sql, (house_id,))
-                result = cursor.fetchone()
-                if result:
-                    return result[0]
-                else:
-                    raise ValueError(f"No user found for house_id {house_id}")
-        finally:
-            conn.close()
+        from app.models.house import House
+        house = self.db.query(House).filter(House.house_id == house_id).first()
+        if house:
+            return house.owner_id
+        else:
+            raise ValueError(f"No user found for house_id {house_id}")
 
-    def fetch_all_bills(self, house_id: Optional[int] = None, user_id: Optional[int] = None) -> List[BillInfo]:
-        sql = "SELECT * FROM Bill_Info WHERE 1=1"
-        params = []
-
+    def fetch_all_bills(self, house_id: Optional[int] = None, user_id: Optional[int] = None) -> List[Bill]:
+        query = self.db.query(Bill)
         if house_id is not None:
-            sql += " AND house_id = %s"
-            params.append(house_id)
-
+            query = query.filter(Bill.house_id == house_id)
         if user_id is not None:
-            sql += " AND user_id = %s"
-            params.append(user_id)
-
-        conn = self.mysql_conn
-        try:
-            with conn.cursor() as cursor:
-                cursor.execute(sql, params)
-                bills = cursor.fetchall()
-                return [BillInfo(**bill) for bill in bills]
-        finally:
-            conn.close()
+            query = query.filter(Bill.user_id == user_id)
+        return query.all()
 
     def start_monthly_scheduler(self):
         schedule.every().month.at("23:59").do(self.calculate_and_insert_bills)

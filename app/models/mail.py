@@ -1,42 +1,63 @@
-from sqlalchemy import Column, Integer, String, Text, ForeignKey, Enum, TIMESTAMP
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy import Column, Integer, String, Enum, ForeignKey, TIMESTAMP, Text
 from sqlalchemy.sql import func
 from pydantic import BaseModel
 from datetime import datetime
+from enum import Enum as PyEnum
+from typing import Optional
+from app.database.connection import Base
 
-Base = declarative_base()
+class MailStatusEnum(str, PyEnum):
+    pending = 'pending'
+    sent = 'sent'
+    failed = 'failed'
 
-class UserMail(Base):
-    __tablename__ = 'User_Mail'
+class Mail(Base):
+    __tablename__ = 'Mail'
     
-    user_mail_id = Column(Integer, primary_key=True, autoincrement=True)
-    sender_id = Column(Integer, ForeignKey('Users.user_id', ondelete='CASCADE'), nullable=False)
-    receiver_id = Column(Integer, ForeignKey('Users.user_id', ondelete='CASCADE'), nullable=False)
-    mail_access_level = Column(Enum('private', 'public', 'restricted'), default='private')
+    mail_id = Column(Integer, primary_key=True, autoincrement=True)
+    sender_id = Column(Integer, ForeignKey('users.user_id'), nullable=False)
+    recipient_id = Column(Integer, ForeignKey('users.user_id'), nullable=False)
     subject = Column(String(255), nullable=False)
-    message = Column(Text)
-    mail_status = Column(Enum('unread', 'read'), default='unread')
+    body = Column(Text, nullable=False)
+    status = Column(Enum('pending', 'sent', 'failed'), default='pending')
     created_at = Column(TIMESTAMP, server_default=func.now())
-    updated_at = Column(TIMESTAMP, server_default=func.now(), onupdate=func.now())
+    sent_at = Column(TIMESTAMP, nullable=True)
 
-class UserMailBase(BaseModel):
+class MailBase(BaseModel):
     sender_id: int
-    receiver_id: int
-    mail_access_level: str
+    recipient_id: int
     subject: str
-    message: str
-    mail_status: str
+    body: str
 
-    class Config:
-        orm_mode = True
-        json_encoders = {
-            datetime: lambda v: v.strftime('%Y-%m-%d %H:%M:%S')
-        }
-
-class UserMailCreate(UserMailBase):
+class MailCreate(MailBase):
     pass
 
-class UserMailResponse(UserMailBase):
-    user_mail_id: int
+class MailUpdate(BaseModel):
+    status: MailStatusEnum
+
+class MailSchema(MailBase):
+    mail_id: int
+    status: MailStatusEnum
     created_at: datetime
-    updated_at: datetime
+    sent_at: datetime | None = None
+
+    class Config:
+        from_attributes = True
+
+class UserMailCreate(BaseModel):
+    recipient_id: int
+    subject: str
+    body: str
+
+class UserMailResponse(BaseModel):
+    mail_id: int
+    sender_id: int
+    recipient_id: int
+    subject: str
+    body: str
+    status: str
+    created_at: datetime
+    sent_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True

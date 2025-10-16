@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 from app.models.user import User, UserCreate
 from datetime import datetime, timedelta
-import jwt
+from jose import jwt
 from functools import wraps
 from fastapi import HTTPException, status
 from fastapi import Depends, HTTPException, status
@@ -25,20 +25,20 @@ def create_user(db: Session, user: UserCreate):
     :return: Created User object
     """
     try:
-        hashed_password = pwd_context.hash(user.password)
-        db_user = User(
-            username=user.username,
-            firstname=user.firstname,
-            lastname=user.lastname,
-            dob=user.dob,
-            email=user.email,
-            password=hashed_password,
-            user_type=user.user_type.lower()
-        )
-        db.add(db_user)
-        db.commit()
-        db.refresh(db_user)
-        return db_user
+            hashed_password = pwd_context.hash(user.password[:72])
+            db_user = User(
+                username=user.username,
+                firstname=user.firstname,
+                lastname=user.lastname,
+                dob=user.dob,
+                email=user.email,
+                password=hashed_password,
+                user_type=user.user_type.lower()
+            )
+            db.add(db_user)
+            db.commit()
+            db.refresh(db_user)
+            return db_user
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Error creating user: {str(e)}")
