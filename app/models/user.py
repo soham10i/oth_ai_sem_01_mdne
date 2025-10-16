@@ -1,10 +1,9 @@
 from sqlalchemy import Column, Integer, String, Date, TIMESTAMP
-from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.sql import func
 from pydantic import BaseModel, EmailStr, field_validator
 from datetime import datetime
-
-Base = declarative_base()
+from typing import Optional
+from app.database.connection import Base
 
 class User(Base):
     __tablename__ = 'users'
@@ -43,6 +42,15 @@ class UserCreate(UserBase):
             raise ValueError('Invalid user type')
         return v.lower()
 
+class UserUpdate(BaseModel):
+    username: Optional[str] = None
+    firstname: Optional[str] = None
+    lastname: Optional[str] = None
+    dob: Optional[datetime] = None
+    email: Optional[EmailStr] = None
+    password: Optional[str] = None
+    user_type: Optional[str] = None
+
 class UserResponse(UserBase):
     user_id: int
     user_type: str
@@ -52,3 +60,10 @@ class UserResponse(UserBase):
         if v.lower() not in ['resident', 'owner', 'admin']:
             raise ValueError('Invalid user type')
         return v.lower()
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+
+class TokenData(BaseModel):
+    email: Optional[str] = None

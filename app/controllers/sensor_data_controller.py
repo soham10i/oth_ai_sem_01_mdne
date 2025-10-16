@@ -41,7 +41,7 @@ from typing import List
 from app.models.sensor_data import SensorDataModel
 from app.services.mongo_service import fetch_sensor_data_by_house_id, fetch_sensor_data_by_sensor_id, \
         fetch_and_store_sensor_data_in_mongo, store_all_influxdb_data_in_mongo
-from app.services.sensor_data_service import fetch_all_house_ids, generate_sensor_data_for_house, dump_sensor_data_to_influxdb, periodic_generate_sensor_data_for_house, save_to_influxdb
+from app.services.sensor_data_service import SensorDataService
 from app.services.auth_service import get_current_user
 from app.models.user import User
 import schedule
@@ -71,10 +71,10 @@ def run_scheduler():
         schedule.run_pending()
         time.sleep(1)
 
-def generate_sensor_data_periodically():
-    house_ids = fetch_all_house_ids()
+def generate_sensor_data_periodically(service: SensorDataService = Depends(SensorDataService)):
+    house_ids = service.fetch_all_house_ids()
     for house_id in house_ids:
-        periodic_generate_sensor_data_for_house(house_id)
+        service.periodic_generate_sensor_data_for_house(house_id)
 
 def check_admin_user(current_user: User):
     if current_user.user_type != 'admin':
@@ -108,21 +108,21 @@ def get_sensor_data_by_sensor_id(sensor_id: int, current_user: User = Depends(ge
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
 @router.post("/generate/{house_id}", response_model=SensorDataModel)
-def generate_sensor_data(house_id: int, current_user: User = Depends(get_current_user)):
+def generate_sensor_data(house_id: int, current_user: User = Depends(get_current_user), service: SensorDataService = Depends(SensorDataService)):
     check_admin_user(current_user)
     try:
-        sensor_data = generate_sensor_data_for_house(house_id)
+        sensor_data = service.generate_sensor_data_for_house(house_id)
         return sensor_data
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
 @router.post("/dump/{house_id}", response_model=SensorDataModel)
-def dump_sensor_data(house_id: int, current_user: User = Depends(get_current_user)):
+def dump_sensor_data(house_id: int, current_user: User = Depends(get_current_user), service: SensorDataService = Depends(SensorDataService)):
     check_admin_user(current_user)
     try:
-        sensor_data = generate_sensor_data_for_house(house_id)
-        dump_sensor_data_to_influxdb(sensor_data)
+        sensor_data = service.generate_sensor_data_for_house(house_id)
+        service.dump_sensor_data_to_influxdb(sensor_data)
         return sensor_data
     except Exception as e:
         raise HTTPException(
@@ -184,7 +184,7 @@ def get_mongo_sensor_data_by_house_id(house_id: int, current_user: User = Depend
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
 @router.post("/store_influxdb/{house_id}", response_model=SensorDataModel)
-def store_sensor_data_in_influxdb(house_id: int, current_user: User = Depends(get_current_user)):
+def store_sensor_data_in_influxdb(house_id: int, current_user: User = Depends(get_current_user), service: SensorDataService = Depends(SensorDataService)):
     """
     Store sensor data into InfluxDB for a specific house.
     
@@ -194,8 +194,8 @@ def store_sensor_data_in_influxdb(house_id: int, current_user: User = Depends(ge
     """
     check_admin_user(current_user)
     try:
-        sensor_data = generate_sensor_data_for_house(house_id)
-        save_to_influxdb(sensor_data)
+        sensor_data = service.generate_sensor_data_for_house(house_id)
+        service.save_to_influxdb(sensor_data)
         return sensor_data
     except Exception as e:
         raise HTTPException(
